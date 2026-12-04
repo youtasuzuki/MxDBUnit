@@ -24,24 +24,29 @@ public class LoadAllFromExcel extends UserAction<java.lang.Void>
 	private final java.lang.String excelFilePath;
 	private final java.lang.String subCaseId;
 	private final java.lang.Boolean doClean;
+	private final java.lang.String reportMessage;
 
 	public LoadAllFromExcel(
 		IContext context,
 		java.lang.String _excelFilePath,
 		java.lang.String _subCaseId,
-		java.lang.Boolean _doClean
+		java.lang.Boolean _doClean,
+		java.lang.String _reportMessage
 	)
 	{
 		super(context);
 		this.excelFilePath = _excelFilePath;
 		this.subCaseId = _subCaseId;
 		this.doClean = _doClean;
+		this.reportMessage = _reportMessage;
 	}
 
 	@java.lang.Override
 	public java.lang.Void executeAction() throws Exception
 	{
 		// BEGIN USER CODE
+		String message = reportMessage == null ? "Loading all data from Excel file: " + excelFilePath + " / subCaseId: " + subCaseId : reportMessage;
+		new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			identityResolver = new IdentityResolver();

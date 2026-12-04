@@ -23,22 +23,27 @@ public class AssertAllByExcel extends UserAction<java.lang.Void>
 {
 	private final java.lang.String excelFilePath;
 	private final java.lang.String subCaseId;
+	private final java.lang.String reportMessage;
 
 	public AssertAllByExcel(
 		IContext context,
 		java.lang.String _excelFilePath,
-		java.lang.String _subCaseId
+		java.lang.String _subCaseId,
+		java.lang.String _reportMessage
 	)
 	{
 		super(context);
 		this.excelFilePath = _excelFilePath;
 		this.subCaseId = _subCaseId;
+		this.reportMessage = _reportMessage;
 	}
 
 	@java.lang.Override
 	public java.lang.Void executeAction() throws Exception
 	{
 		// BEGIN USER CODE
+		String message = reportMessage == null ? "Assert all by Excel file: " + excelFilePath + " / subCaseId: " + subCaseId : reportMessage;
+		new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException("IdentityResolver not found in context. Please run SettupByExcel first.");

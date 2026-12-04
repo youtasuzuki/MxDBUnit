@@ -34,13 +34,15 @@ public class AssertListByExcel extends UserAction<java.lang.Void>
 	private final java.lang.String subCaseId;
 	private final java.lang.String expectedSheetName;
 	private final java.util.List<IMendixObject> actualList;
+	private final java.lang.String reportMessage;
 
 	public AssertListByExcel(
 		IContext context,
 		java.lang.String _excelFilePath,
 		java.lang.String _subCaseId,
 		java.lang.String _expectedSheetName,
-		java.util.List<IMendixObject> _actualList
+		java.util.List<IMendixObject> _actualList,
+		java.lang.String _reportMessage
 	)
 	{
 		super(context);
@@ -48,12 +50,15 @@ public class AssertListByExcel extends UserAction<java.lang.Void>
 		this.subCaseId = _subCaseId;
 		this.expectedSheetName = _expectedSheetName;
 		this.actualList = _actualList;
+		this.reportMessage = _reportMessage;
 	}
 
 	@java.lang.Override
 	public java.lang.Void executeAction() throws Exception
 	{
 		// BEGIN USER CODE
+		String message = reportMessage == null ? "Assert list by Excel file: " + excelFilePath + " / subCaseId: " + subCaseId + " / expectedSheetName:" + expectedSheetName : reportMessage;
+		new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException(
