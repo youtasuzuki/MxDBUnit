@@ -4,18 +4,12 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAccessor;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-
-import com.github.difflib.DiffUtils;
-import com.github.difflib.patch.AbstractDelta;
-import com.github.difflib.patch.Patch;
 
 public class DataSetAssertor {
 
@@ -32,53 +26,45 @@ public class DataSetAssertor {
 		allRowKeys.addAll(expectedKeyToMap.keySet());
 		allRowKeys.addAll(actualKeyToMap.keySet());
 
-		List<String> sortedExpectedLines = new ArrayList<>();
-		List<String> sortedActualLines = new ArrayList<>();
+		StringBuilder diffReport = new StringBuilder();
+		boolean hasDiff = false;
 
-		// 5. Compare attributes for each RowKey, extract keys with discrepancies, and generate a highlighted display.
 		for (String key : allRowKeys) {
 			Map<String, String> expMap = expectedKeyToMap.get(key);
 			Map<String, String> actMap = actualKeyToMap.get(key);
 
 			if (expMap != null && actMap != null) {
-				// [CHANGE] When present in both but attribute values ​​differ
 				Set<String> mismatchKeys = findMismatchKeys(expMap, actMap);
-				sortedExpectedLines.add("[" + key + "] " + formatMapToString(expMap, mismatchKeys));
-				sortedActualLines.add("[" + key + "] " + formatMapToString(actMap, mismatchKeys));
+				if (!mismatchKeys.isEmpty()) {
+					hasDiff = true;
+					diffReport.append("Change Type: CHANGE\n");
+					diffReport.append("Expected (-): [").append(key).append("] ")
+							.append(formatMapToString(expMap, mismatchKeys)).append("\n");
+					diffReport.append("Actual   (+): [").append(key).append("] ")
+							.append(formatMapToString(actMap, mismatchKeys)).append("\n");
+					diffReport.append("--------------------------------------------------\n");
+				}
 			} else if (expMap != null) {
-				// [MISSING] Present in the expected values ​​but absent from the actual data (lost or never created).
-				sortedExpectedLines.add("[" + key + "] " + formatMapToString(expMap, Collections.emptySet()));
-				sortedActualLines.add("[" + key + "] << MISSING IN DB (The data does not exist in the database.) >>");
+				// 期待値にあるがDBに存在しない（Expected (-) のみ表示）
+				hasDiff = true;
+				diffReport.append("Change Type: MISSING\n");
+				diffReport.append("Expected (-): [").append(key).append("] ")
+						.append(formatMapToString(expMap, Collections.emptySet())).append("\n");
+				diffReport.append("--------------------------------------------------\n");
 			} else {
-				// [EXTRA] Not included in the expected values ​​but present as an excess in the actual data (over-produced).
-				sortedExpectedLines.add(
-						"[" + key + "] << UNEXPECTED IN DB (Excel does not have a definition for expected value.) >>");
-				sortedActualLines.add("[" + key + "] " + formatMapToString(actMap, Collections.emptySet()));
+				// 期待値にないレコードがDBに存在する（Actual (+) のみ表示）
+				hasDiff = true;
+				diffReport.append("Change Type: UNEXPECTED\n");
+				diffReport.append("Actual   (+): [").append(key).append("] ")
+						.append(formatMapToString(actMap, Collections.emptySet())).append("\n");
+				diffReport.append("--------------------------------------------------\n");
 			}
 		}
 
-		// Diff detection using java-diff-utils
-		Patch<String> patch = DiffUtils.diff(sortedExpectedLines, sortedActualLines);
-
-		if (!patch.getDeltas().isEmpty()) {
-			StringBuilder diffReport = new StringBuilder();
-			diffReport.append("\n[MxDBUnit Verification Failed] Sheet: ").append(sheetName).append("\n");
-			diffReport.append("==================================================\n");
-
-			for (AbstractDelta<String> delta : patch.getDeltas()) {
-				diffReport.append("Change Type: ").append(delta.getType()).append("\n");
-				// Output the "Expected" row with a line break after each line.
-				for (String line : delta.getSource().getLines()) {
-					diffReport.append("Expected (-): ").append(line).append("\n");
-				}
-				// Output the Actual value rows, inserting a line break after each one.
-				for (String line : delta.getTarget().getLines()) {
-					diffReport.append("Actual   (+): ").append(line).append("\n");
-				}
-				diffReport.append("--------------------------------------------------\n");
-			}
-
-			throw new AssertionError(diffReport.toString());
+		if (hasDiff) {
+			String header = "\n[MxDBUnit Verification Failed] Sheet: " + sheetName + "\n"
+					+ "==================================================\n";
+			throw new AssertionError(header + diffReport.toString());
 		}
 	}
 

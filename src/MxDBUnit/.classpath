@@ -30,7 +30,6 @@
 	<classpathentry kind="lib" path="vendorlib/httpcore5-5.2.jar"/>
 	<classpathentry kind="lib" path="vendorlib/httpcore5-h2-5.2.jar"/>
 	<classpathentry kind="lib" path="vendorlib/j2objc-annotations-3.1.jar"/>
-	<classpathentry kind="lib" path="vendorlib/java-diff-utils-4.12.jar"/>
 	<classpathentry kind="lib" path="vendorlib/java10-shim-20260101.1.jar"/>
 	<classpathentry kind="lib" path="vendorlib/java8-shim-20260101.1.jar"/>
 	<classpathentry kind="lib" path="vendorlib/jspecify-1.0.0.jar"/>
