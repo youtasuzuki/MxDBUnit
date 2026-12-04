@@ -43,7 +43,7 @@ There are currently no plans to support them.
 ### Currently, only Excel format is supported for test data.  
 If there is demand, we will also support comparable text-based formats such as JSON/YAML.  
 That said, it is also possible to check for differences in Excel using tools like TortoiseGit.
-### Because the objects are converted to strings for comparison using java-diff-utils, the (-) and (+) indicators may sometimes feel counterintuitive.
+
 # Dependencies
 ### CommunityCommons Module
 ### UnitTesting Module
