@@ -26,7 +26,7 @@
 <booleanAttribute key="org.eclipse.jdt.launching.DEFAULT_CLASSPATH" value="false"/>
 <stringAttribute key="org.eclipse.jdt.launching.MAIN_TYPE" value="com.mendix.container.boot.Main"/>
 <stringAttribute key="org.eclipse.jdt.launching.PROJECT_ATTR" value="MxDBUnit"/>
-<stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="&quot;-DMX_LOG_LEVEL=INFO&quot; &quot;-Djava.library.path=C:/github/MxDBUnit/src/MxDBUnit/deployment/model/lib/userlib&quot; &quot;-Dfile.encoding=UTF-8&quot; &quot;-Djava.io.tmpdir=C:/github/MxDBUnit/src/MxDBUnit/deployment/data/tmp&quot;"/>
+<stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="&quot;-DMX_LOG_LEVEL=INFO&quot; &quot;-Djava.library.path=C:/github/MxDBUnit/src/MxDBUnit/deployment/model/lib/userlib&quot; &quot;-Dfile.encoding=UTF-8&quot; &quot;-Djava.io.tmpdir=C:/github/MxDBUnit/src/MxDBUnit/deployment/data/tmp&quot; -DMXDBUNIT=C:\github\MxDBUnit\src\MxDBUnit\resources\mxdbunit"/>
 <stringAttribute key="org.eclipse.jdt.launching.PROGRAM_ARGUMENTS" value="&quot;C:/github/MxDBUnit/src/MxDBUnit/deployment&quot;"/>
 <stringAttribute key="org.eclipse.jdt.launching.WORKING_DIRECTORY" value="C:/github/MxDBUnit/src/MxDBUnit/deployment"/>
 </launchConfiguration>

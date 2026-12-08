@@ -395,7 +395,10 @@ public class ExcelDataLoader {
 	}
 
 	public static String convertPath(String path) {
-		String mxdbunitEnv = System.getenv("MXDBUNIT") != null ? System.getenv("MXDBUNIT") : "";
+		String mxdbunitEnv = System.getProperty("MXDBUNIT") != null ? System.getProperty("MXDBUNIT") : "";
+		if (mxdbunitEnv.isEmpty()) {
+			mxdbunitEnv = System.getenv("MXDBUNIT") != null ? System.getenv("MXDBUNIT") : "";
+		}
 		String homeDir = System.getProperty("user.home") != null ? System.getProperty("user.home") : "";
 		String resourcesPath = Core.getConfiguration().getResourcesPath() != null
 				? Core.getConfiguration().getResourcesPath().getAbsolutePath()
