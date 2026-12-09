@@ -21,7 +21,7 @@ import mxdbunit.integration.ExtDbBridge;
  * See also:
  * https://docs.mendix.com/appstore/modules/unit-testing/#creating-microflow-unit-tests
  */
-public class TearDownMxDBUnit extends UserAction<java.lang.Void>
+public class TearDownMxDBUnit extends UserAction<java.lang.Boolean>
 {
 	public TearDownMxDBUnit(IContext context)
 	{
@@ -29,12 +29,12 @@ public class TearDownMxDBUnit extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.Boolean executeAction() throws Exception
 	{
 		// BEGIN USER CODE
 		ExtDbBridge.cleanupAllThreadConnections();
 		OPCPackageCache.closeAllPackages();
-		return null;
+		return true;
 		// END USER CODE
 	}
 

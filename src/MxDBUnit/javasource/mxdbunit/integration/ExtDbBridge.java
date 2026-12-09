@@ -145,8 +145,10 @@ public class ExtDbBridge {
 
 	private static final ThreadLocal<Boolean> extDbRollbackMode = ThreadLocal.withInitial(() -> true);
 
-	public static void setExtDbRollbackMode(Boolean _extDbRollbackMode) throws Exception {
+	public static boolean setExtDbRollbackMode(Boolean _extDbRollbackMode) throws Exception {
+		boolean previousMode = extDbRollbackMode.get();
 		extDbRollbackMode.set(_extDbRollbackMode);
+		return previousMode;
 	}
 
 	public static Boolean getExtDbRollbackMode() {

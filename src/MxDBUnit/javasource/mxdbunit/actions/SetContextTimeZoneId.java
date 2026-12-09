@@ -17,7 +17,7 @@ import mxdbunit.implementation.TimeZoneResolver;
  * This sets the time zone for MxDBUnit that applies within the context (i.e., within the test case). It is used when no time zone is specified while reading date/time fields from Excel.
  * Please call this at the beginning of the test.
  */
-public class SetContextTimeZoneId extends UserAction<java.lang.Void>
+public class SetContextTimeZoneId extends UserAction<java.lang.String>
 {
 	private final java.lang.String TimeZoneId;
 
@@ -31,11 +31,11 @@ public class SetContextTimeZoneId extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.String executeAction() throws Exception
 	{
 		// BEGIN USER CODE
-		TimeZoneResolver.setContextTimeZone(getContext(), TimeZoneId);
-		return null;
+		String previousTimeZoneId = TimeZoneResolver.setContextTimeZone(getContext(), TimeZoneId);
+		return previousTimeZoneId;
 		// END USER CODE
 	}
 

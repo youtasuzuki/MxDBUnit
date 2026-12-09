@@ -33,7 +33,7 @@ public class ExcelDataLoader {
 	// Cache for external table column types
 	private static final Map<String, Map<String, Integer>> columnTypeCache = new HashMap<>();
 
-	public static void loadAll(IContext context, String excelFilePath, String timeZoneId,
+	public static long loadAll(IContext context, String excelFilePath, String timeZoneId,
 			IdentityResolver identityResolver, boolean doClean, String subCaseId)
 			throws Exception {
 
@@ -120,6 +120,7 @@ public class ExcelDataLoader {
 				}
 			}
 		};
+		final long loadedSheetsCount[] = new long[1];
 		XssfExcelReader.readAllSheets(
 				pkg,
 				// Sheet Evaluation (SheetFilter)
@@ -127,6 +128,7 @@ public class ExcelDataLoader {
 					if (!isTargetSheet(sheetName)) {
 						return false;
 					}
+					loadedSheetsCount[0]++;
 					currentSheetName[0] = sheetName;
 					if (isExternal(sheetName)) {
 						isExternalDb[0] = true;
@@ -153,6 +155,7 @@ public class ExcelDataLoader {
 			Core.commit(context, commitBuffer);
 			commitBuffer.clear();
 		}
+		return loadedSheetsCount[0];
 	}
 
 	private static String resolveEntityType(String sheetName) {

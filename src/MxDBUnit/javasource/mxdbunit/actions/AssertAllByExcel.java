@@ -19,7 +19,7 @@ import mxdbunit.implementation.IdentityResolver;
  * Sheets with names that do not match the persistent entity name or sheet name starts with "=@" will be skipped, and a warning will be issued.
  * 
  */
-public class AssertAllByExcel extends UserAction<java.lang.Void>
+public class AssertAllByExcel extends UserAction<java.lang.Boolean>
 {
 	private final java.lang.String excelFilePath;
 	private final java.lang.String subCaseId;
@@ -39,11 +39,15 @@ public class AssertAllByExcel extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.Boolean executeAction() throws Exception
 	{
 		// BEGIN USER CODE
 		String message = reportMessage == null ? "Assert all by Excel file: " + excelFilePath + " / subCaseId: " + subCaseId : reportMessage;
-		new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
+		try {
+			new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
+		} catch (Exception e) {
+			// Ignore any exception from reporting
+		}
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException("IdentityResolver not found in context. Please run SettupByExcel first.");
@@ -53,7 +57,7 @@ public class AssertAllByExcel extends UserAction<java.lang.Void>
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException("Excel file path is not provided and no previous Excel file path found in context.");
 		}
 		mxdbunit.implementation.ExcelDataAssertor.assertAll(getContext(), targetExcelFilePath, identityResolver, subCaseId);
-		return null;
+		return true;
 		// END USER CODE
 	}
 

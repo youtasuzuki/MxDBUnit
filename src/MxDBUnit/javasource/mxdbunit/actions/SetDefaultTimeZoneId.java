@@ -17,7 +17,7 @@ import mxdbunit.implementation.TimeZoneResolver;
  * Configure the time zone for MxDBUnit that applies at the application scope. This setting is used when no time zone is specified while reading date and time fields from Excel.
  * Please call this from within the "After Startup" process.
  */
-public class SetDefaultTimeZoneId extends UserAction<java.lang.Void>
+public class SetDefaultTimeZoneId extends UserAction<java.lang.String>
 {
 	private final java.lang.String TimeZoneId;
 
@@ -31,11 +31,11 @@ public class SetDefaultTimeZoneId extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.String executeAction() throws Exception
 	{
 		// BEGIN USER CODE
-		TimeZoneResolver.setDefaultTimeZone(TimeZoneId);
-		return null;
+		String previousTimeZoneId = TimeZoneResolver.setDefaultTimeZone(TimeZoneId);
+		return previousTimeZoneId;
 		// END USER CODE
 	}
 

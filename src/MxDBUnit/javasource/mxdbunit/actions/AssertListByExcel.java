@@ -28,7 +28,7 @@ import mxdbunit.implementation.XssfExcelRowProcessor;
 /**
  * You can individually assert a list of objects in Excel. This method allows you to assert uncommitted objects as well—even non-persistent entities.
  */
-public class AssertListByExcel extends UserAction<java.lang.Void>
+public class AssertListByExcel extends UserAction<java.lang.Boolean>
 {
 	private final java.lang.String excelFilePath;
 	private final java.lang.String subCaseId;
@@ -54,11 +54,15 @@ public class AssertListByExcel extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.Boolean executeAction() throws Exception
 	{
 		// BEGIN USER CODE
 		String message = reportMessage == null ? "Assert list by Excel file: " + excelFilePath + " / subCaseId: " + subCaseId + " / expectedSheetName:" + expectedSheetName : reportMessage;
-		new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
+		try {
+			new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
+		} catch (Exception e) {
+			// Ignore any exception from reporting
+		}
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException(
@@ -132,7 +136,7 @@ public class AssertListByExcel extends UserAction<java.lang.Void>
 				this.actualList != null ? this.actualList : new ArrayList<>(),
 				identityResolver);
 
-		return null;
+		return true;
 		// END USER CODE
 	}
 

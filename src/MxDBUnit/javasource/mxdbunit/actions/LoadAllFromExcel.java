@@ -19,7 +19,7 @@ import mxdbunit.implementation.TimeZoneResolver;
  * Entities for which preparation data exists in Excel are loaded in bulk and registered in the database.
  * It is also possible to execute this action for each Excel file in order to read data from multiple Excel files within a single test case.
  */
-public class LoadAllFromExcel extends UserAction<java.lang.Void>
+public class LoadAllFromExcel extends UserAction<java.lang.Long>
 {
 	private final java.lang.String excelFilePath;
 	private final java.lang.String subCaseId;
@@ -42,19 +42,23 @@ public class LoadAllFromExcel extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.Long executeAction() throws Exception
 	{
 		// BEGIN USER CODE
 		String message = reportMessage == null ? "Loading all data from Excel file: " + excelFilePath + " / subCaseId: " + subCaseId : reportMessage;
-		new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
+		try {
+			new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
+		} catch (Exception e) {
+			// Ignore any exception from reporting
+		}
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			identityResolver = new IdentityResolver();
 			getContext().getData().put("IdentityResolver", identityResolver);
 		}
-		ExcelDataLoader.loadAll(getContext(), excelFilePath, TimeZoneResolver.getTimeZone(getContext()).toZoneId().getId(), identityResolver, doClean, subCaseId);
+		long loadedSheetsCount = ExcelDataLoader.loadAll(getContext(), excelFilePath, TimeZoneResolver.getTimeZone(getContext()).toZoneId().getId(), identityResolver, doClean, subCaseId);
 		getContext().getData().put("LastExcelFilePath", excelFilePath);
-		return null;
+		return loadedSheetsCount;
 		// END USER CODE
 	}
 

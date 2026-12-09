@@ -18,7 +18,7 @@ import mxdbunit.integration.ExtDbBridge;
  * By default, the MxDBUnit module initiates transactions and automatically performs rollbacks for all TwoWaySQL external database data sources; however, this action allows you to suppress the initiation of transactions and rollbacks.
  * This setting is controlled on a per-thread basis.
  */
-public class SetExtDbRollbackMode extends UserAction<java.lang.Void>
+public class SetExtDbRollbackMode extends UserAction<java.lang.Boolean>
 {
 	private final java.lang.Boolean ExtDbRollbackMode;
 
@@ -32,11 +32,11 @@ public class SetExtDbRollbackMode extends UserAction<java.lang.Void>
 	}
 
 	@java.lang.Override
-	public java.lang.Void executeAction() throws Exception
+	public java.lang.Boolean executeAction() throws Exception
 	{
 		// BEGIN USER CODE
-		ExtDbBridge.setExtDbRollbackMode(ExtDbRollbackMode);
-		return null;
+		boolean previousMode = ExtDbBridge.setExtDbRollbackMode(ExtDbRollbackMode);
+		return previousMode;
 		// END USER CODE
 	}
 
