@@ -53,7 +53,7 @@ public class RetrievePeByTwoWaySql extends UserAction<java.util.List<IMendixObje
 		// BEGIN USER CODE
 		List<IMendixObject> idList = new ArrayList<IMendixObject>();
 		TwoWaySqlExecutor twoWaySqlExecutor = new TwoWaySqlExecutor();
-		twoWaySqlExecutor.selectByTwoWaySql(getContext(), TwoWaySqlFileName, Parameter, IdValue.entityName, idList, null, 0, false);
+		twoWaySqlExecutor.selectByTwoWaySql(getContext(), TwoWaySqlFileName, Parameter, IdValue.entityName, idList, null, 0, false, false);
 
 		List<IMendixIdentifier> midList = new ArrayList<IMendixIdentifier>();
 		IContext c = getContext();

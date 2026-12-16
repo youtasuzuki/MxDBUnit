@@ -296,7 +296,7 @@ public class ExcelDataLoader {
 						ps.setNull(i + 1, sqlType);
 						params.add(null);
 					} else {
-						Object convertedVal = parseValueBySqlType(val, sqlType, context);
+						Object convertedVal = parseValueBySqlType(val, sqlType, context, dsName);
 						ps.setObject(i + 1, convertedVal, sqlType);
 						params.add(convertedVal);
 					}
@@ -349,7 +349,7 @@ public class ExcelDataLoader {
 		return typeMap;
 	}
 
-	private static Object parseValueBySqlType(String val, int sqlType, IContext context) {
+	private static Object parseValueBySqlType(String val, int sqlType, IContext context, String dsName) {
 		if (val == null || val.trim().isEmpty()) {
 			return null;
 		}
@@ -377,11 +377,20 @@ public class ExcelDataLoader {
 			java.util.Date parsedDate = XssfExcelRowProcessor.parseIso8601(trimmed, zoneId);
 			return new java.sql.Date(parsedDate.getTime());
 		}
-		case java.sql.Types.TIMESTAMP:
+		case java.sql.Types.TIMESTAMP: {
+			// When parsing a string without an offset (e.g., "2026-11-25 00:00:00"), the reference time zone used is `contextZoneId`.
+			ZoneId contextZoneId = TimeZoneResolver.getTimeZone(context).toZoneId();
+			java.util.Date parsedDate = XssfExcelRowProcessor.parseIso8601(trimmed, contextZoneId);
+
+			// The wall-clock time zone used when writing to an external database is determined by the `EXDS_WO_PRAM_TZ_ADJST` setting in TwoWaySQL.
+			ZoneId effectiveParamZone = ExtDbBridge.getEffectiveParamZoneId(dsName);
+			java.time.LocalDateTime ldt = java.time.LocalDateTime.ofInstant(parsedDate.toInstant(), effectiveParamZone);
+			return java.sql.Timestamp.valueOf(ldt);
+		}
 		case java.sql.Types.TIMESTAMP_WITH_TIMEZONE: {
-			ZoneId zoneId = TimeZoneResolver.getTimeZone(context).toZoneId();
-			java.util.Date parsedDate = XssfExcelRowProcessor.parseIso8601(trimmed, zoneId);
-			return new java.sql.Timestamp(parsedDate.getTime());
+			ZoneId contextZoneId = TimeZoneResolver.getTimeZone(context).toZoneId();
+			java.util.Date parsedDate = XssfExcelRowProcessor.parseIso8601(trimmed, contextZoneId);
+			return java.time.OffsetDateTime.ofInstant(parsedDate.toInstant(), java.time.ZoneOffset.UTC);
 		}
 
 		default:

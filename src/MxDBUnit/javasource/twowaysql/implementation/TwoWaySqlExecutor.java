@@ -5,7 +5,6 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.sql.CallableStatement;
 import java.sql.Connection;
@@ -14,13 +13,18 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.text.DecimalFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,8 +47,9 @@ import com.mendix.systemwideinterfaces.core.IContext;
 import com.mendix.systemwideinterfaces.core.IMendixIdentifier;
 import com.mendix.systemwideinterfaces.core.IMendixObject;
 import com.mendix.systemwideinterfaces.core.IMendixObjectMember;
-import com.mendix.systemwideinterfaces.core.meta.IMetaObject;
+import com.mendix.systemwideinterfaces.core.meta.IMetaPrimitive;
 
+import system.proxies.FileDocument;
 import twowaysql.integration.ExtDataSourceBinder;
 import twowaysql.integration.ExtDataSourceWrapper;
 import twowaysql.proxies.constants.Constants;
@@ -55,11 +60,13 @@ public class TwoWaySqlExecutor {
 	private String preparedSql;
 	private Object[] bindVariables = new Object[0];
 	private Long dsoptions = 0L;
+	private ZoneId dsZoneId = java.time.ZoneId.of("UTC"); // UTCは内部DB用のデフォルト値
 	private Map<String, String> resultEntityMemberNames = new HashMap<String, String>();
 	private static Map<String, String> sqlMap = new ConcurrentHashMap<String, String>();
 	public static final String MOCK_DIRECTIVE = "$$MOCK_";
 	public static final String MOCK_EXCEL_DIRECTIVE = MOCK_DIRECTIVE + "EXCEL$$";
 	public static final String MOCK_MICROFLOW_DIRECTIVE = MOCK_DIRECTIVE + "MICROFLOW$$";
+	public static final String MOCK_LOGGING_DIRECTIVE = MOCK_DIRECTIVE + "LOGGING$$";
 
 	private static ThreadLocal<Map<String, Object>> nextParameters = new ThreadLocal<Map<String, Object>>();
 
@@ -86,13 +93,14 @@ public class TwoWaySqlExecutor {
 
 	public int selectByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter,
 			String resultEntityType, //
-			java.util.List<IMendixObject> resultList, String callBackMicroflow, int batchCommitSize, boolean countRows) throws Exception {
+			java.util.List<IMendixObject> resultList, String callBackMicroflow, int batchCommitSize, boolean countRows, boolean firstRowOnly)
+			throws Exception {
 		int recordCount;
 		String extDataSourceName = getExtDataSourceNameFromFileName(twoWaySqlFileName);
 		if (extDataSourceName == null) {
 			recordCount = Core.dataStorage().executeWithConnection(context, connection -> {
 				int count = selectByTwoWaySql(connection, context, twoWaySqlFileName, parameter, resultEntityType,
-						resultList, callBackMicroflow, batchCommitSize, countRows);
+						resultList, callBackMicroflow, batchCommitSize, countRows, firstRowOnly);
 				return count;
 			});
 		} else {
@@ -101,9 +109,10 @@ public class TwoWaySqlExecutor {
 				throw new MendixRuntimeException("ExtDataSource " + extDataSourceName + "is not found.");
 			}
 			dsoptions = ExtDataSourceBinder.getExtDataSourceOptions(extDataSourceName);
+			dsZoneId = ExtDataSourceBinder.getExtDataSourceZoneId(extDataSourceName);
 			try (Connection con = ds.getConnection(context)) {
 				recordCount = selectByTwoWaySql(con, context, twoWaySqlFileName, parameter, resultEntityType,
-						resultList, callBackMicroflow, batchCommitSize, countRows);
+						resultList, callBackMicroflow, batchCommitSize, countRows, firstRowOnly);
 			} catch (SQLException e) {
 				throw new MendixRuntimeException(e);
 			}
@@ -113,7 +122,8 @@ public class TwoWaySqlExecutor {
 
 	public int selectByTwoWaySql(Connection connection, IContext context, String twoWaySqlFileName,
 			IMendixObject parameter, String resultEntityType, //
-			java.util.List<IMendixObject> resultList, String callBackMicroflow, int batchCommitSize, boolean countRows) throws RuntimeException {
+			java.util.List<IMendixObject> resultList, String callBackMicroflow, int batchCommitSize, boolean countRows, boolean firstRowOnly)
+			throws RuntimeException {
 		int count = 0;
 		try {
 			if (!countRows) {
@@ -130,7 +140,7 @@ public class TwoWaySqlExecutor {
 					reportSlowQuery();
 					ResultSetMetaData rmd = rset.getMetaData();
 					int colCount = rmd.getColumnCount();
-					while ( rset.next()) {
+					while (rset.next()) {
 						if (countRows) {
 							count = rset.getInt(1);
 							break;
@@ -142,8 +152,8 @@ public class TwoWaySqlExecutor {
 								// InsertSelectPeByTwoWaySqlの場合なので必要ならコールバックしてコミット
 								if (callBackMicroflow != null) {
 									Core.microflowCall(callBackMicroflow).inTransaction(true). //
-										withParam("InsertEntityList", resultList). //
-										execute(context);
+											withParam("InsertEntityList", resultList). //
+											execute(context);
 								}
 								Core.commit(context, resultList);
 								resultList.clear();
@@ -157,13 +167,16 @@ public class TwoWaySqlExecutor {
 									execute(context);
 						}
 						count += 1;
+						if (firstRowOnly) {
+							break;
+						}
 					}
 					if (resultList != null && batchCommitSize != 0 && resultList.size() > 0) {
 						// InsertSelectPeByTwoWaySqlの場合なので必要ならコールバックしてコミット
 						if (callBackMicroflow != null) {
 							Core.microflowCall(callBackMicroflow).inTransaction(true). //
-								withParam("InsertEntityList", resultList). //
-								execute(context);
+									withParam("InsertEntityList", resultList). //
+									execute(context);
 						}
 						Core.commit(context, resultList);
 						resultList.clear();
@@ -187,46 +200,131 @@ public class TwoWaySqlExecutor {
 		return count;
 	}
 
-	public IMendixObject readToMendixObject(IContext context,String resultEntityType, ResultSet rset, int colCount, ResultSetMetaData rmd) throws SQLException {
+	public java.util.List<IMendixObject> selectExtDbByStandardSql(IContext context, String extDataSourceName,
+			String sql, List<Object> parameters,
+			String resultEntityType) throws Exception {
+		java.util.List<IMendixObject> resultList = new ArrayList<IMendixObject>();
+		ExtDataSourceWrapper ds = ExtDataSourceBinder.getExtDataSource(extDataSourceName);
+		if (ds == null) {
+			throw new MendixRuntimeException("ExtDataSource " + extDataSourceName + "is not found.");
+		}
+		dsoptions = ExtDataSourceBinder.getExtDataSourceOptions(extDataSourceName);
+		dsZoneId = ExtDataSourceBinder.getExtDataSourceZoneId(extDataSourceName);
+		try (Connection con = ds.getConnection(context)) {
+			setupResultEntityMemberNames(context, resultEntityType);
+			try (PreparedStatement stmt = con.prepareStatement(sql)) {
+				if (parameters != null) {
+					for (int i = 0; i < parameters.size(); i++) {
+						stmt.setObject(i + 1, parameters.get(i));
+					}
+				}
+				setupSlowQueryDetection();
+				try (ResultSet rset = stmt.executeQuery()) {
+					reportSlowQuery();
+					ResultSetMetaData rmd = rset.getMetaData();
+					int colCount = rmd.getColumnCount();
+					while (rset.next()) {
+						IMendixObject obj = readToMendixObject(context, resultEntityType, rset, colCount, rmd);
+						resultList.add(obj);
+					}
+				}
+			}
+			if (logger.isDebugEnabled()) {
+				logger.debug("selectExtDbByStandardSql: Sql=\n" + sql + "\nparameters="
+						+ parameters + "\nResultCount=" + resultList.size());
+			}
+		} catch (SQLException e) {
+			throw new MendixRuntimeException("selectExtDbByStandardSql: Sql=\n" + sql + "\nparameters=" + parameters,
+					e);
+		}
+		return resultList;
+	}
+
+	public IMendixObject readToMendixObject(IContext context, String resultEntityType, ResultSet rset, int colCount,
+			ResultSetMetaData rmd) throws SQLException {
 		IMendixObject obj = null;
 		if (FakeMendixObject.class.getName().equals(resultEntityType)) {
 			obj = new FakeMendixObject();
 		} else {
 			obj = Core.instantiate(context, resultEntityType);
 		}
+		// EXDS_WO_RSLT_TZ_ADJST指定なし → UTCとして解釈（内部DBもこの扱い）
+		// EXDS_WO_RSLT_TZ_ADJST指定あり → 外部DBのタイムゾーンで解釈
+		ZoneId effectiveZone = ((dsoptions & Constants.getEXDS_WO_RSLT_TZ_ADJST()) == 0)
+				? ZoneOffset.UTC
+				: dsZoneId;
 		for (int colIdx = 1; colIdx <= colCount; colIdx++) {
 			String colName = rmd.getColumnLabel(colIdx);
 			String entityMemberName = resultEntityMemberNames.get(colName.toLowerCase());
 			if (entityMemberName != null) {
-				var memberValue = rset.getObject(colIdx);
-				if (memberValue instanceof java.sql.Timestamp) {
-					if ((dsoptions & Constants.getEXDS_WO_RSLT_TZ_ADJST()) == 0L) {
-						// EXDS_WO_RSLT_TZ_ADJST指定無し → 実行環境のタイムゾーン時刻への調整あり
-						// このケースはDBにタイムゾーン無しのUTC時刻でストアされていてJDBCが何の調整もしていない前提(Mendixでは標準)
-						// そのため取得したjava.sql.Timestampで一旦UTCタイムゾーンのZonedDateTimeを生成して
-						// そのZonedDateTimeからava.util.Dateを生成する事で実行環境のタイムゾーンに時刻を調整する
-						
-						var timeStamp = (java.sql.Timestamp) memberValue; // DBの値のままで取れる(UTC)
-						// Timestamp型をそのままEntityにセットすると実行環境のタイムゾーン分ずれる
-						// timeStampをそのままInstantにしても実行環境のタイムゾーン分ずれるのでLocalDateTimeを経由してからDateにする
-						var ldt = timeStamp.toLocalDateTime();
-						var zdt = ldt.atZone(ZoneOffset.UTC); // Dateに変換するためZonedDateTimeにする。DB上はUTCなのでUTC指定
-						var date = java.util.Date.from(zdt.toInstant()); // MendixのためにDateに戻す. ここで実行環境のタイムゾーンのDateになるが問題ない
-						obj.setValue(context, entityMemberName, date);
-					} else {
-						// EXDS_WO_RSLT_TZ_ADJST指定ありなので時刻調整なし
-						// こちらのケースはDBにタイムゾーンありでストアされている(もしくはJDBC内で実行環境のタイムゾーンへの時刻調整が済んでいる)前提
-						// java.sql.TimestampのままsetValue()することで時刻調整無しで実行環境のタイムゾーンだ付与される
-						obj.setValue(context, entityMemberName, memberValue);
-					}
-				} else {
-					obj.setValue(context, entityMemberName, memberValue);
-				}
+				var memberValue = readColumnValue(rset, colIdx, rmd);
+				obj.setValue(context, entityMemberName,
+						toMendixValue(memberValue, isLocalized(resultEntityType, entityMemberName), effectiveZone));
 			}
 		}
-		return obj;		
+		return obj;
 	}
-	
+
+	static Object readColumnValue(ResultSet rset, int i, ResultSetMetaData rmd) throws SQLException {
+		int type = rmd.getColumnType(i);
+		String typeName = rmd.getColumnTypeName(i);
+
+		// タイムゾーン付き: Oracle TIMESTAMP WITH TIME ZONE / Postgres timestamptz など
+		if (type == -101 /* OracleTypes.TIMESTAMPTZ */
+				|| type == Types.TIMESTAMP_WITH_TIMEZONE
+				|| "timestamptz".equalsIgnoreCase(typeName)) {
+			return rset.getObject(i, OffsetDateTime.class);
+		}
+
+		// Oracle TIMESTAMP WITH LOCAL TIME ZONE: ドライバーがセッションTZから瞬間に変換
+		if (type == -102 /* OracleTypes.TIMESTAMPLTZ */) {
+			Timestamp ts = rset.getTimestamp(i);
+			return ts == null ? null : ts.toInstant().atOffset(ZoneOffset.UTC); // 瞬間
+		}
+
+		// Oracle DATE / TIMESTAMP, Postgres timestamp（Mendix内部DB含む）
+		if (type == Types.TIMESTAMP) {
+			return rset.getObject(i, LocalDateTime.class);
+		}
+
+		// Postgres date など暦日（タイムゾーンなし）
+		// ※Oracle DATEは mapDateToTimestamp=true（デフォルト）なら TIMESTAMP 側に来る
+		if (type == Types.DATE) {
+			return rset.getObject(i, LocalDate.class);
+		}
+
+		return rset.getObject(i);
+	}
+
+	// エンティティ用: java.time → Date
+	static Object toMendixValue(Object value, boolean localized, ZoneId dbZone) {
+		if (value instanceof OffsetDateTime) {
+			return Date.from(((OffsetDateTime) value).toInstant());
+		} else if (value instanceof LocalDateTime) {
+			ZoneId zone = localized ? dbZone : ZoneOffset.UTC;
+			return Date.from(((LocalDateTime) value).atZone(zone).toInstant());
+		} else if (value instanceof LocalDate) {
+			return Date.from(((LocalDate) value).atStartOfDay(ZoneOffset.UTC).toInstant());
+		}
+		return value;
+	}
+
+	private static final Map<String, Boolean> localizeCache = new ConcurrentHashMap<>();
+
+	private static boolean isLocalized(String entityType, String memberName) {
+		if (entityType == null || memberName == null)
+			return false;
+		// メタ情報のないFakeMendixObjectは従来通りdbZoneで解釈
+		if (FakeMendixObject.class.getName().equals(entityType))
+			return true;
+		return localizeCache.computeIfAbsent(entityType + "." + memberName, k -> {
+			IMetaPrimitive p = Core.getMetaObject(entityType).getMetaPrimitive(memberName);
+			if (p == null || p.getType() != IMetaPrimitive.PrimitiveType.DateTime)
+				return true;
+			return p.shouldLocalizeDate();
+		});
+	}
+
 	public int updateByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter)
 			throws Exception {
 		int updateCount;
@@ -242,6 +340,7 @@ public class TwoWaySqlExecutor {
 				throw new MendixRuntimeException("ExtDataSource " + extDataSourceName + "is not found.");
 			}
 			dsoptions = ExtDataSourceBinder.getExtDataSourceOptions(extDataSourceName);
+			dsZoneId = ExtDataSourceBinder.getExtDataSourceZoneId(extDataSourceName);
 			try (Connection con = ds.getConnection(context)) {
 				updateCount = updateByTwoWaySql(con, context, twoWaySqlFileName, parameter);
 			} catch (SQLException e) {
@@ -271,7 +370,7 @@ public class TwoWaySqlExecutor {
 		} catch (Exception e) {
 			if (preparedSql != null) {
 				logger.error("updateByTwoWaySql: PreparedSql=\n" + preparedSql + "\nBindVariables="
-					+ toStringBindVariables() + "\nResultCount=" + count);
+						+ toStringBindVariables() + "\nResultCount=" + count);
 			}
 			logger.error("Failed to execute sql statement: " + e.getMessage(), e);
 			throw new MendixRuntimeException(e);
@@ -279,14 +378,16 @@ public class TwoWaySqlExecutor {
 		return count;
 	}
 
-	public int callByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter, String resultEntityType, //
+	public int callByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter,
+			String resultEntityType, //
 			java.util.List<IMendixObject> resultList)
 			throws Exception {
 		int resultCount;
 		String extDataSourceName = getExtDataSourceNameFromFileName(twoWaySqlFileName);
 		if (extDataSourceName == null) {
 			resultCount = Core.dataStorage().executeWithConnection(context, connection -> {
-				int count = callByTwoWaySql(connection, context, twoWaySqlFileName, parameter, resultEntityType, resultList);
+				int count = callByTwoWaySql(connection, context, twoWaySqlFileName, parameter, resultEntityType,
+						resultList);
 				return count;
 			});
 		} else {
@@ -295,6 +396,7 @@ public class TwoWaySqlExecutor {
 				throw new MendixRuntimeException("ExtDataSource " + extDataSourceName + "is not found.");
 			}
 			dsoptions = ExtDataSourceBinder.getExtDataSourceOptions(extDataSourceName);
+			dsZoneId = ExtDataSourceBinder.getExtDataSourceZoneId(extDataSourceName);
 			try (Connection con = ds.getConnection(context)) {
 				resultCount = callByTwoWaySql(con, context, twoWaySqlFileName, parameter, resultEntityType, resultList);
 			} catch (SQLException e) {
@@ -351,8 +453,8 @@ public class TwoWaySqlExecutor {
 		return resultCount;
 	}
 
-		
-	public int deleteByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter, int batchDeleteSize)
+	public int deleteByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter,
+			int batchDeleteSize)
 			throws Exception {
 		int updateCount = Core.dataStorage().executeWithConnection(context, connection -> {
 			int count = deleteByTwoWaySql(connection, context, twoWaySqlFileName, parameter, batchDeleteSize);
@@ -423,6 +525,7 @@ public class TwoWaySqlExecutor {
 				throw new MendixRuntimeException("ExtDataSource " + extDataSourceName + "is not found.");
 			}
 			dsoptions = ExtDataSourceBinder.getExtDataSourceOptions(extDataSourceName);
+			dsZoneId = ExtDataSourceBinder.getExtDataSourceZoneId(extDataSourceName);
 			try (Connection con = ds.getConnection(context)) {
 				recordCount = exportCsvByTwoWaySql(con, context, twoWaySqlFileName, parameter, csvPrinter,
 						dateTimeFormat, userZone);
@@ -454,58 +557,14 @@ public class TwoWaySqlExecutor {
 					}
 					csvPrinter.printRecord(headerNames);
 					final List<Object> values = new ArrayList<Object>();
-
-					// mod by sugita.h (2022/09/30) start
-					// cut by youta-s 2022/11/09
-					//					    ZoneId userZone;
-					//						if(context.getSession().getTimeZone() != null) {
-					//							userZone = context.getSession().getTimeZone().toZoneId();
-					//						} else {
-					//							IMendixObject __timeZone = Core.microflowCall("Common.SUB_GetTimezoneByPlantCodeConstant").inTransaction(true).execute(context);
-					//							system.proxies.TimeZone timeZone = __timeZone == null ? null : system.proxies.TimeZone.initialize(context, __timeZone);
-					//							userZone = TimeZone.getTimeZone(timeZone.getCode()).toZoneId();
-					//						}
-					// cut by youta-s 2022/11/09
 					DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern(dateTimeFormat);
-
-					DecimalFormat df = new DecimalFormat("#.########");
-					// mod by sugita.h (2022/09/30) end
 
 					while (rset.next()) {
 						for (int colIdx = 1; colIdx <= colCount; colIdx++) {
-							Object value = rset.getObject(colIdx);
-							// mod by sugita.h (2022/09/30) start
-							if (value instanceof BigDecimal) {
-								values.add(df.format(((BigDecimal) value).stripTrailingZeros()));
-							} else if (value instanceof Timestamp) {
-								var date = (Date) value;
-								if ((dsoptions & Constants.getEXDS_WO_RSLT_TZ_ADJST()) == 0) {
-									// EXDS_WO_RSLT_TZ_ADJST指定無し → csv出力で指定されたのタイムゾーン時刻への調整あり
-									// selectByTwoWaySqlと違ってcsvに文字列で出力してしまうためこの先で利用者の地域のタイムゾーンに時刻を合わせるタイミングが無い。
-									// そのためここでcsv出力で指定のタイムゾーンに合わせる
-									// ※たかしこの実装がDateにキャストして処理してるので微妙にselectByTwoWaySqlと違ってて気持ち悪いけど放置 2025/06/12 youta-s
-
-									// 取得したjava.sql.Timestampで一旦UTCタイムゾーンのZonedDateTimeを生成して
-									// そのZonedDateTimeからcsv出力で指定されたタイムゾーンに時刻を調整する
-									var atUTC = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime()
-											.atZone(ZoneId.of("UTC"));
-									var dateForUser = atUTC.toInstant().atZone(userZone);
-									values.add(dateForUser.format(dateFormat));
-								} else {
-									// EXDS_WO_RSLT_TZ_ADJST指定ありなので時刻調整なし
-									// こちらのケースはDBにタイムゾーンありでストアされている(もしくはJDBC内で実行環境のタイムゾーンへの時刻調整が済んでいる)前提
-
-									// 取得したjava.sql.Timestampで一旦実行環境のタイムゾーンのZonedDateTimeを生成して
-									// そのZonedDateTimeからcsv出力で指定されたタイムゾーンに時刻を調整する
-									var atSystemZone = date.toInstant().atZone(ZoneId.systemDefault());
-									var dateForUser = atSystemZone.toInstant().atZone(userZone);
-									values.add(dateForUser.format(dateFormat));									
-								}
-							}
-							// mod by sugita.h (2022/09/30) end
-							else {
-								values.add(value);
-							}
+							//Object value = rset.getObject(colIdx);
+							var value = readColumnValue(rset, colIdx, rmd);
+							Object convertedValue = convertToExportValue(value, dateFormat, dsZoneId, userZone);
+							values.add(convertedValue);
 						}
 						csvPrinter.printRecord(values);
 						values.clear();
@@ -528,9 +587,93 @@ public class TwoWaySqlExecutor {
 		return count;
 	}
 
+	public int exportExcelByTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter,
+			FileDocument excelFileDocument, String sheetName, String dateTimeFormat, ZoneId userZone) throws Exception {
+		int recordCount = 0;
+		String extDataSourceName = getExtDataSourceNameFromFileName(twoWaySqlFileName);
+		if (extDataSourceName == null) {
+			recordCount = Core.dataStorage().executeWithConnection(context, connection -> {
+				int count = exportExcelByTwoWaySql(connection, context, twoWaySqlFileName, parameter, excelFileDocument,
+						sheetName, dateTimeFormat, userZone);
+				return count;
+			});
+		} else {
+			ExtDataSourceWrapper ds = ExtDataSourceBinder.getExtDataSource(extDataSourceName);
+			if (ds == null) {
+				throw new MendixRuntimeException("ExtDataSource " + extDataSourceName + "is not found.");
+			}
+			dsoptions = ExtDataSourceBinder.getExtDataSourceOptions(extDataSourceName);
+			dsZoneId = ExtDataSourceBinder.getExtDataSourceZoneId(extDataSourceName);
+			try (Connection con = ds.getConnection(context)) {
+				recordCount = exportExcelByTwoWaySql(con, context, twoWaySqlFileName, parameter, excelFileDocument,
+						sheetName, dateTimeFormat, userZone);
+			} catch (SQLException e) {
+				throw new MendixRuntimeException(e);
+			}
+		}
+		return recordCount;
+	}
+
+	public int exportExcelByTwoWaySql(Connection connection, IContext context, String twoWaySqlFileName,
+			IMendixObject parameter, FileDocument excelFileDocument, String sheetName, String dateTimeFormat,
+			ZoneId userZone) throws RuntimeException {
+		long count = 0;
+		try {
+			setupTwoWaySql(context, twoWaySqlFileName, parameter);
+			DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern(dateTimeFormat);
+
+			try (PreparedStatement stmt = connection.prepareStatement(this.preparedSql)) {
+				setBindVariables(stmt);
+				setupSlowQueryDetection();
+				try (ResultSet rset = stmt.executeQuery()) {
+					reportSlowQuery();
+					count = ExcelExporter.exportToExcel(excelFileDocument, rset, sheetName, dsoptions, dateFormat,
+							dsZoneId, userZone);
+				}
+			}
+			if (logger.isDebugEnabled()) {
+				logger.debug("exportExcelByTwoWaySql: PreparedSql=\n" + preparedSql + "\nBindVariables="
+						+ toStringBindVariables() + "\nResultCount=" + count);
+			}
+		} catch (Exception e) {
+			if (preparedSql != null) {
+				logger.error("exportExcelByTwoWaySql: PreparedSql=\n" + preparedSql + "\nBindVariables="
+						+ toStringBindVariables() + "\nResultCount=" + count);
+			}
+			logger.error("Failed to execute sql statement: " + e.getMessage(), e);
+			throw new MendixRuntimeException(e);
+		}
+		return (int) count;
+	}
+
+	public static DecimalFormat decFmt = new DecimalFormat("#.########");
+
+	public static Object convertToExportValue(Object value, DateTimeFormatter dateFormat,
+			ZoneId dbZone, ZoneId userZone) {
+		if (value instanceof BigDecimal) {
+			return decFmt.format(((BigDecimal) value).stripTrailingZeros());
+		} else if (value instanceof Boolean) {
+			return ((Boolean) value).booleanValue() ? "TRUE" : "FALSE";
+		} else if (value instanceof OffsetDateTime) {
+			// 瞬間 → ユーザーのタイムゾーンで表示
+			return ((OffsetDateTime) value).atZoneSameInstant(userZone).format(dateFormat);
+		} else if (value instanceof LocalDateTime) {
+			// タイムゾーンなし → DBの値そのまま（オフセットはDBのタイムゾーン）
+			return ((LocalDateTime) value).atZone(dbZone).format(dateFormat);
+		} else if (value instanceof LocalDate) {
+			// 暦日 → 0時として表示
+			return ((LocalDate) value).atStartOfDay(dbZone).format(dateFormat);
+		} else if (value instanceof Date) {
+			// 従来互換: 瞬間としてユーザーのタイムゾーンで表示
+			return ((Date) value).toInstant().atZone(userZone).format(dateFormat);
+		} else {
+			return value;
+		}
+	}
+
 	private void setupTwoWaySql(IContext context, String twoWaySqlFileName, IMendixObject parameter)
 			throws Exception {
-//		BoundDateDisplayStyle boundDateDisplayStyle = createBoundDateDisplayStyle(TimeZone.getDefault());
+		//		BoundDateDisplayStyle boundDateDisplayStyle = createBoundDateDisplayStyle(TimeZone.getDefault());
 		SimpleMapPmb<Object> pmb = convertIMendixObject2SimpleMapPmb(parameter, context);
 		String twoWaySQL;
 		if (twoWaySqlFileName.startsWith("--")) {
@@ -561,12 +704,16 @@ public class TwoWaySqlExecutor {
 		return bindValStr.toString();
 	}
 
-	private SimpleMapPmb<Object> convertIMendixObject2SimpleMapPmb(IMendixObject mp, IContext context) throws Exception {
+	private SimpleMapPmb<Object> convertIMendixObject2SimpleMapPmb(IMendixObject mp, IContext context)
+			throws Exception {
 		SimpleMapPmb<Object> mapPmb = new SimpleMapPmb<Object>();
 		if (mp != null) {
+			String entityType = mp.getType();
 			Map<String, ? extends IMendixObjectMember<?>> momMap = mp.getMembers(context);
 			for (String key : momMap.keySet()) {
-				mapPmb.addParameter(key, mxParam2DbfluteParam(momMap.get(key).getValue(context)));
+				// パラメータエンティティの属性: そのエンティティのLocalize設定で判定
+				mapPmb.addParameter(key, mxParam2DbfluteParam(
+						momMap.get(key).getValue(context), isLocalized(entityType, key)));
 			}
 		}
 		try {
@@ -576,26 +723,27 @@ public class TwoWaySqlExecutor {
 				if (o instanceof List) {
 					List<IMendixObject> orglist = (List<IMendixObject>) o;
 					if (orglist.size() > 0 && orglist.get(0).getMetaObject().getName().endsWith("Value")
-											&& orglist.get(0).getMetaObject().getMetaPrimitive("Value") != null
-											&& orglist.get(0).getMetaObject().getMetaPrimitives().size() == 1) {
-						// Entity名がValueで終わっていてValueという項目のみであればin句用のListとみなして値のみを取り出す
+							&& orglist.get(0).getMetaObject().getMetaPrimitive("Value") != null
+							&& orglist.get(0).getMetaObject().getMetaPrimitives().size() == 1) {
+						// in句用リスト: Valueエンティティの"Value"属性のLocalize設定で判定（リスト内は同じ型なので1回だけ）
+						boolean localized = isLocalized(orglist.get(0).getType(), "Value");
 						ArrayList<Object> newlist = new ArrayList<Object>();
 						for (IMendixObject olo : orglist) {
-							Object oloVal = olo.getValue(context, "Value");
-							newlist.add(mxParam2DbfluteParam(oloVal));
+							newlist.add(mxParam2DbfluteParam(olo.getValue(context, "Value"), localized));
 						}
 						mapPmb.addParameter(key, newlist);
 					} else {
-						// in句用以外ならプロキシのリストに変換して設定
+						// in句用以外ならMapのリストに変換して設定
 						List<IMendixObject> moList = (List<IMendixObject>) o;
 						List<Object> proxyList = new ArrayList<Object>();
 						for (IMendixObject mo : moList) {
-							proxyList.add(toProxyObject(context, mo));
+							proxyList.add(toParamMap(context, mo));
 						}
 						mapPmb.addParameter(key, proxyList);
 					}
 				} else {
-					mapPmb.addParameter(key, mxParam2DbfluteParam(o));
+					// 単独パラメータ: メタ情報がないのでdsZoneIdで解釈（FakeMendixObjectと同じ扱い）
+					mapPmb.addParameter(key, mxParam2DbfluteParam(o, true));
 				}
 			}
 		} finally {
@@ -604,43 +752,44 @@ public class TwoWaySqlExecutor {
 		return mapPmb;
 	}
 
-	private static Object toProxyObject(IContext mxcontext, IMendixObject mo) throws Exception {
+	private Object toParamMap(IContext context, IMendixObject mo) {
 		if (mo == null) {
 			return null;
 		}
-		IMetaObject meta = mo.getMetaObject();
-		String proxyClassName = meta.getModuleName().toLowerCase() + ".proxies."
-				+ meta.getName().replace(meta.getModuleName() + ".", "");
-		Class clazz = Class.forName(proxyClassName);
-		Method initializeer = clazz.getDeclaredMethod("initialize", IContext.class, IMendixObject.class);
-		Object proxy = initializeer.invoke(null, mxcontext, mo);
-		return proxy;
+		String entityType = mo.getType();
+		Map<String, Object> map = new LinkedHashMap<>();
+		for (Map.Entry<String, ? extends IMendixObjectMember<?>> e : mo.getMembers(context).entrySet()) {
+			String name = e.getKey();
+			Object v = mxParam2DbfluteParam(e.getValue().getValue(context), isLocalized(entityType, name));
+			// プロキシの getter（getBirthDate）から導かれるプロパティ名（birthDate）に揃える
+			map.put(name, v);
+		}
+		return map;
 	}
 
-	private Object mxParam2DbfluteParam(Object o) {
-		if (o != null && o instanceof String && ((String) o).equals("")) {
+	private Object mxParam2DbfluteParam(Object o, boolean localized) {
+		if (o instanceof String && ((String) o).isEmpty()) {
 			return null;
-		} else if (o != null && o instanceof java.util.Date) {
-			if ((dsoptions & Constants.getEXDS_WO_PRAM_TZ_ADJST()) == 0) {	// EXDS_WO_PRAM_TZ_ADJST指定無し→UTC時刻への調整あり
-				var date = (java.util.Date) o; // JavaでDateにする際に実行環境のタイムゾーンになる
-				var utcZonedDatetime = date.toInstant().atZone(ZoneOffset.UTC); // DBにはUTCのまま入れるのでタイムゾーンを変える
-				return java.sql.Timestamp.valueOf(utcZonedDatetime.toLocalDateTime()); // LocalDateTimeと同じ時間のTimeStampeができる
-			} else {
-				// EXDS_WO_PRAM_TZ_ADJST指定ありなのでUTC時刻への調整なし
-				return new java.sql.Timestamp(((java.util.Date)o).getTime());
-			}
-		} else {
-			return o;
+		} else if (o instanceof java.util.Date) {
+			// EXDS_WO_PRAM_TZ_ADJST指定なし → UTCとして書き込む（内部DBもこの扱い）
+			// EXDS_WO_PRAM_TZ_ADJST指定あり → ローカライズ属性はdsZoneId、非ローカライズ属性はUTC
+			ZoneId zone = ((dsoptions & Constants.getEXDS_WO_PRAM_TZ_ADJST()) == 0 || !localized)
+					? ZoneOffset.UTC
+					: dsZoneId;
+			LocalDateTime ldt = LocalDateTime.ofInstant(((java.util.Date) o).toInstant(), zone);
+			// JVMのタイムゾーンでldtと同じ壁時計のTimestamp。バインド時にJVMのTZで戻されるので ldt がそのままDBに入る
+			return java.sql.Timestamp.valueOf(ldt);
 		}
+		return o;
 	}
 
 	private void setupResultEntityMemberNames(IContext context, String resultEntityType) {
 		if (FakeMendixObject.class.getName().equals(resultEntityType)) {
 			// FakeMendixObjectの場合はそのままメンバー名をキーにして値を返す
-			resultEntityMemberNames  = new HashMap<String, String>() {
-					public String get(Object key) {
-						return (String) key; // FakeMendixObjectはキーがそのままメンバー名
-					}
+			resultEntityMemberNames = new HashMap<String, String>() {
+				public String get(Object key) {
+					return (String) key; // FakeMendixObjectはキーがそのままメンバー名
+				}
 			};
 			return;
 		}
@@ -651,8 +800,9 @@ public class TwoWaySqlExecutor {
 		}
 	}
 
-	private void setupTwoWaySql2PreparedSql(SqlAnalyzerFactory factory, String twoWaySql, Object arg/*,
-			BoundDateDisplayStyle dateDisplayStyle*/) {
+	private void setupTwoWaySql2PreparedSql(SqlAnalyzerFactory factory, String twoWaySql,
+			Object arg/*,
+						BoundDateDisplayStyle dateDisplayStyle*/) {
 		final String[] argNames = new String[] { "pmb" };
 		final Class<?>[] argTypes = new Class<?>[] { arg.getClass() };
 		final Object[] args = new Object[] { arg };
@@ -674,7 +824,8 @@ public class TwoWaySqlExecutor {
 		preparedSql = context.getSql();
 		bindVariables = context.getBindVariables();
 		if (logger.isTraceEnabled()) {
-			logger.trace("setupTwoWaySql2PreparedSql: TwoWaySql=\n" + twoWaySql + "\nPreparedSql=\n" + preparedSql + "\nBindVariables="
+			logger.trace("setupTwoWaySql2PreparedSql: TwoWaySql=\n" + twoWaySql + "\nPreparedSql=\n" + preparedSql
+					+ "\nBindVariables="
 					+ toStringBindVariables());
 		}
 		return;
@@ -695,16 +846,16 @@ public class TwoWaySqlExecutor {
 		throw new IllegalStateException(msg);
 	}
 
-//	当初から使っていないのに気づかずにいた。DBFluteのバージョンアップで気がついて削除。	2025/10/03 youta-s
-//	private BoundDateDisplayStyle createBoundDateDisplayStyle(TimeZone finalTimeZone) {
-//		// BoundDateDisplayStyle (from CB) cannot be serializable so use default
-//		final String datePattern = "yyyy/MM/dd";
-//		final String timestampPattern = "yyyy/MM/dd HH:mm:ss.SSS";
-//		final String timePattern = "HH:mm:ss";
-//		return new BoundDateDisplayStyle(datePattern, timestampPattern, timePattern, () -> {
-//			return finalTimeZone;
-//		});
-//	}
+	//	当初から使っていないのに気づかずにいた。DBFluteのバージョンアップで気がついて削除。	2025/10/03 youta-s
+	//	private BoundDateDisplayStyle createBoundDateDisplayStyle(TimeZone finalTimeZone) {
+	//		// BoundDateDisplayStyle (from CB) cannot be serializable so use default
+	//		final String datePattern = "yyyy/MM/dd";
+	//		final String timestampPattern = "yyyy/MM/dd HH:mm:ss.SSS";
+	//		final String timePattern = "HH:mm:ss";
+	//		return new BoundDateDisplayStyle(datePattern, timestampPattern, timePattern, () -> {
+	//			return finalTimeZone;
+	//		});
+	//	}
 
 	public static String getExtDataSourceNameFromFileName(String twoWaySqlFileName) throws IOException {
 		if (twoWaySqlFileName.startsWith("--")) {
@@ -725,11 +876,12 @@ public class TwoWaySqlExecutor {
 
 	/**
 	 * SQLファイルの読み込み
-	 * @param sqlFile
+	 * @param sqlFilePath
 	 * @return
 	 * @throws IOException
 	 */
-	public static String readSql(String sqlFile) throws IOException {
+	public static String readSql(String sqlFilePath) throws IOException {
+		String sqlFile = sqlFilePath.replace("\\", "/");
 		String sqlString = null;
 		if (logger.isDebugEnabled()) {
 			sqlMap.clear(); // デバッグモードでは毎回読み込むのでキャッシュしない
@@ -798,7 +950,9 @@ public class TwoWaySqlExecutor {
 		public ResultSet resultSet;
 		public ResultSetMetaData resultSetMetaData;
 		public int columnCount;
-		public InLineCursorLoopStatus(Connection connection, PreparedStatement statement, ResultSet resultSet, ResultSetMetaData resultSetMetaData, int columnCount) {
+
+		public InLineCursorLoopStatus(Connection connection, PreparedStatement statement, ResultSet resultSet,
+				ResultSetMetaData resultSetMetaData, int columnCount) {
 			this.connection = connection;
 			this.statement = statement;
 			this.resultSet = resultSet;
@@ -806,7 +960,7 @@ public class TwoWaySqlExecutor {
 			this.columnCount = columnCount;
 		}
 	}
-	
+
 	private InLineCursorLoopStatus iclStatus = null;
 
 	public void openInLineCursor(IContext context, String twoWaySqlFileName, IMendixObject parameter) throws Exception {
@@ -847,7 +1001,7 @@ public class TwoWaySqlExecutor {
 		}
 		this.iclStatus = new InLineCursorLoopStatus(con, stmt, rset, rmd, colCount);
 	}
-	
+
 	public IMendixObject readNextInLineCursor(IContext context, String resultEntityType) throws Exception {
 		if (this.iclStatus == null) {
 			throw new MendixRuntimeException("InLineCursor is not opened.");
@@ -858,9 +1012,10 @@ public class TwoWaySqlExecutor {
 		if (resultEntityMemberNames.size() == 0) {
 			setupResultEntityMemberNames(context, resultEntityType);
 		}
-		return readToMendixObject(context, resultEntityType, this.iclStatus.resultSet, this.iclStatus.columnCount, this.iclStatus.resultSetMetaData);
+		return readToMendixObject(context, resultEntityType, this.iclStatus.resultSet, this.iclStatus.columnCount,
+				this.iclStatus.resultSetMetaData);
 	}
-	
+
 	public void closeInLineCursor() throws Exception {
 		if (this.iclStatus == null) {
 			throw new MendixRuntimeException("InLineCursor is not opened.");
@@ -875,8 +1030,20 @@ public class TwoWaySqlExecutor {
 	 * Additional functions for mocking
 	 */
 	public interface TwoWaySqlMocker {
-		public java.util.List<IMendixObject> mockRetrieveByTwoWaySql(IContext context, String mockDirective, Map<String, Object> paramMap, String resultEntityType) throws Exception;
-		public java.lang.Long mockCountRowsByTwoWaySql(IContext context, String mockDirective, Map<String, Object> paramMap) throws Exception;
+		public java.util.List<IMendixObject> mockRetrieveByTwoWaySql(IContext context, String mockDirective,
+				Map<String, Object> paramMap, String resultEntityType) throws Exception;
+
+		public java.lang.Long mockCountRowsByTwoWaySql(IContext context, String mockDirective,
+				Map<String, Object> paramMap) throws Exception;
+
+		public java.lang.Long mockUpdateByTwoWaySql(IContext context, String mockDirective,
+				Map<String, Object> paramMap) throws Exception;
+
+		public java.lang.Long mockExportCsvByTwoWaySql(IContext context, String mockDirective,
+				Map<String, Object> paramMap, FileDocument excelFileDocument) throws Exception;
+
+		public java.lang.Long mockExportExcelByTwoWaySql(IContext context, String mockDirective,
+				Map<String, Object> paramMap, FileDocument excelFileDocument) throws Exception;
 	}
 
 	private static TwoWaySqlMocker twoWaySqlMocker = null;
@@ -891,7 +1058,8 @@ public class TwoWaySqlExecutor {
 		return null;
 	}
 
-	public static java.util.List<IMendixObject> mockRetrieveByTwoWaySql(IContext context, String mockDirective, IMendixObject actionParameter, String resultEntityType) throws Exception {
+	public static java.util.List<IMendixObject> mockRetrieveByTwoWaySql(IContext context, String mockDirective,
+			IMendixObject actionParameter, String resultEntityType) throws Exception {
 		Map<String, Object> paramMap = prepareCallMocker(context, actionParameter);
 		java.util.List<IMendixObject> resultList = null;
 		try {
@@ -902,7 +1070,8 @@ public class TwoWaySqlExecutor {
 		return resultList;
 	}
 
-	public static java.lang.Long mockCountRowsByTwoWaySql(IContext context, String mockDirective, IMendixObject actionParameter) throws Exception {
+	public static java.lang.Long mockCountRowsByTwoWaySql(IContext context, String mockDirective,
+			IMendixObject actionParameter) throws Exception {
 		Map<String, Object> paramMap = prepareCallMocker(context, actionParameter);
 		java.lang.Long count = null;
 		try {
@@ -913,21 +1082,60 @@ public class TwoWaySqlExecutor {
 		return count;
 	}
 
+	public static java.lang.Long mockUpdateByTwoWaySql(IContext context, String mockDirective,
+			IMendixObject actionParameter) throws Exception {
+		Map<String, Object> paramMap = prepareCallMocker(context, actionParameter);
+		java.lang.Long count = null;
+		try {
+			count = twoWaySqlMocker.mockUpdateByTwoWaySql(context, mockDirective, paramMap);
+		} finally {
+			resetParameters();
+		}
+		return count;
+	}
+
+	public static java.lang.Long mockExportCsvByTwoWaySql(IContext context, String mockDirective,
+			IMendixObject actionParameter, FileDocument csvFileDocument) throws Exception {
+		Map<String, Object> paramMap = prepareCallMocker(context, actionParameter);
+		java.lang.Long count = null;
+		try {
+			count = twoWaySqlMocker.mockExportCsvByTwoWaySql(context, mockDirective, paramMap, csvFileDocument);
+		} finally {
+			resetParameters();
+		}
+		return count;
+	}
+
+	public static java.lang.Long mockExportExcelByTwoWaySql(IContext context, String mockDirective,
+			IMendixObject actionParameter, FileDocument excelFileDocument) throws Exception {
+		Map<String, Object> paramMap = prepareCallMocker(context, actionParameter);
+		java.lang.Long count = null;
+		try {
+			count = twoWaySqlMocker.mockExportExcelByTwoWaySql(context, mockDirective, paramMap, excelFileDocument);
+		} finally {
+			resetParameters();
+		}
+		return count;
+	}
+
 	private static HashMap<String, Object> prepareCallMocker(IContext context, IMendixObject actionParameter) {
 		if (twoWaySqlMocker == null) {
 			try {
 				Class<?> mockerClass = Class.forName("twowaysqlmocker.implementation.TwoWaySqlMockerImpl");
-				twoWaySqlMocker = (TwoWaySqlMocker)mockerClass.getDeclaredConstructor().newInstance();
+				twoWaySqlMocker = (TwoWaySqlMocker) mockerClass.getDeclaredConstructor().newInstance();
 			} catch (Exception e) {
-				throw new MendixRuntimeException("TwoWaySqlMocker is not set and TwoWaySqlMockerImpl class is not found.", e);
+				throw new MendixRuntimeException(
+						"TwoWaySqlMocker is not set and TwoWaySqlMockerImpl class is not found.", e);
 			}
 		}
 		HashMap<String, Object> paramMap = new HashMap<String, Object>();
 		paramMap.putAll(getNextParameters());
-		Map<String, ? extends IMendixObjectMember<?>> momMap = actionParameter.getMembers(context);
-		for (String key : momMap.keySet()) {
-			// MOCKなのでmxParam2DbfluteParam()でのタイムゾーン調整は省略
-			paramMap.put(key, momMap.get(key).getValue(context));
+		if (actionParameter != null) {
+			Map<String, ? extends IMendixObjectMember<?>> momMap = actionParameter.getMembers(context);
+			for (String key : momMap.keySet()) {
+				// MOCKなのでmxParam2DbfluteParam()でのタイムゾーン調整は省略
+				paramMap.put(key, momMap.get(key).getValue(context));
+			}
 		}
 		return paramMap;
 	}

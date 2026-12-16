@@ -147,6 +147,7 @@ public class UserActionsRegistrar
     registrator.registerUserAction(twowaysql.actions.DeletePeByTwoWaySql.class);
     registrator.registerUserAction(twowaysql.actions.EndTranOnExternalDataSource.class);
     registrator.registerUserAction(twowaysql.actions.ExportCsvByTwoWaySql.class);
+    registrator.registerUserAction(twowaysql.actions.ExportExcelByTwoWaySql.class);
     registrator.registerUserAction(twowaysql.actions.GetJoinee.class);
     registrator.registerUserAction(twowaysql.actions.GetNext.class);
     registrator.registerUserAction(twowaysql.actions.GetNextByInLineCursor.class);
@@ -156,14 +157,19 @@ public class UserActionsRegistrar
     registrator.registerUserAction(twowaysql.actions.InsertSelectPeByTwoWaySql.class);
     registrator.registerUserAction(twowaysql.actions.OpenInLineCursorByTwoWaySql.class);
     registrator.registerUserAction(twowaysql.actions.PeekNext.class);
+    registrator.registerUserAction(twowaysql.actions.RegisterCriteriaMapping.class);
     registrator.registerUserAction(twowaysql.actions.RegisterExternalDataSource.class);
     registrator.registerUserAction(twowaysql.actions.RegisterOracleMtlsExternalDataSource.class);
+    registrator.registerUserAction(twowaysql.actions.RetrieveByCriteria.class);
     registrator.registerUserAction(twowaysql.actions.RetrieveById.class);
     registrator.registerUserAction(twowaysql.actions.RetrieveByTwoWaySql.class);
+    registrator.registerUserAction(twowaysql.actions.RetrieveFirstByTwoWaySql.class);
+    registrator.registerUserAction(twowaysql.actions.RetrieveFirstPeByTwoWaySql.class);
     registrator.registerUserAction(twowaysql.actions.RetrievePeByTwoWaySql.class);
     registrator.registerUserAction(twowaysql.actions.RollbackTranOnExternalDataSource.class);
     registrator.registerUserAction(twowaysql.actions.SetDefaultTimeZoneIdForCsv.class);
     registrator.registerUserAction(twowaysql.actions.StartTranOnExternalDataSource.class);
+    registrator.registerUserAction(twowaysql.actions.TestCriteriaMapping.class);
     registrator.registerUserAction(twowaysql.actions.TestTwoWaySqls.class);
     registrator.registerUserAction(twowaysql.actions.UpdateByTwoWaySql.class);
     registrator.registerUserAction(unittesting.actions.AssertUsingExpression.class);

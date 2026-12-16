@@ -2,6 +2,8 @@ package mxdbunit.integration;
 
 import java.lang.reflect.Method;
 import java.sql.Connection;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -20,6 +22,10 @@ public class ExtDbBridge {
 	private static final String TM_CLASS = "twowaysql.integration.ExtDataSourceTransactionManager";
 	private static final String BINDER_CLASS = "twowaysql.integration.ExtDataSourceBinder";
 
+	// Time zone adjustment flag constants for TwoWaySQL
+	public static final long EXDS_WO_PRAM_TZ_ADJST = 1L;
+	public static final long EXDS_WO_RSLT_TZ_ADJST = 2L;
+
 	// Maintains an independent connection map for each thread (to handle concurrent execution).
 	private static final ThreadLocal<Map<String, Connection>> threadConnectionMap = ThreadLocal
 			.withInitial(HashMap::new);
@@ -37,9 +43,63 @@ public class ExtDbBridge {
 	}
 
 	/**
-	* Obtain a test connection corresponding to the current thread
-	* (Reuse the existing connection if one has already been obtained)
+	 * Retrieve the `options` bit flags of an external data source (via reflection)
+	 */
+	public static long getExtDataSourceOptions(String dsName) {
+		if (!isTwoWaySqlAvailable()) {
+			return 0L;
+		}
+		try {
+			Class<?> binderClazz = Class.forName(BINDER_CLASS);
+			Method method = binderClazz.getMethod("getExtDataSourceOptions", String.class);
+			Long options = (Long) method.invoke(null, dsName);
+			return (options != null) ? options : 0L;
+		} catch (Exception e) {
+			logger.warn("[MxDBUnit] Failed to get ExtDataSourceOptions for DS: " + dsName, e);
+			return 0L;
+		}
+	}
+
+	/**
+	 * Retrieve the ZoneId from the external data source (falls back to the system default if not set)
+	 */
+	public static ZoneId getExtDataSourceZoneId(String dsName) {
+		if (!isTwoWaySqlAvailable()) {
+			return ZoneId.systemDefault();
+		}
+		try {
+			Class<?> binderClazz = Class.forName(BINDER_CLASS);
+			Method method = binderClazz.getMethod("getExtDataSourceZoneId", String.class);
+			ZoneId zoneId = (ZoneId) method.invoke(null, dsName);
+			return (zoneId != null) ? zoneId : ZoneId.systemDefault();
+		} catch (Exception e) {
+			logger.warn("[MxDBUnit] Failed to get ExtDataSourceZoneId for DS: " + dsName, e);
+			return ZoneId.systemDefault();
+		}
+	}
+
+	/**
+	* Retrieve the effective time zone for parameter binding (during INSERT)
+	* If EXDS_WO_PRAM_TZ_ADJST(1) is disabled, use UTC; if enabled, use dsZoneId
 	*/
+	public static ZoneId getEffectiveParamZoneId(String dsName) {
+		long options = getExtDataSourceOptions(dsName);
+		return ((options & EXDS_WO_PRAM_TZ_ADJST) == 0L)
+				? ZoneOffset.UTC
+				: getExtDataSourceZoneId(dsName);
+	}
+
+	/**
+	* Retrieve the effective time zone for result retrieval (SELECT) operations.
+	* If EXDS_WO_RSLT_TZ_ADJST(2) is disabled, use UTC; if enabled, use dsZoneId.
+	*/
+	public static ZoneId getEffectiveResultZoneId(String dsName) {
+		long options = getExtDataSourceOptions(dsName);
+		return ((options & EXDS_WO_RSLT_TZ_ADJST) == 0L)
+				? ZoneOffset.UTC
+				: getExtDataSourceZoneId(dsName);
+	}
+
 	public static Connection getTestConnection(IContext context, String dsName) throws Exception {
 		ensureTwoWaySqlAvailable();
 

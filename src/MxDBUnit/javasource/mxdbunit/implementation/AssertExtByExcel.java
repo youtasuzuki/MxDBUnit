@@ -73,6 +73,7 @@ public class AssertExtByExcel {
 		}
 
 		Connection conn = ExtDbBridge.getTestConnection(context, dsName);
+		java.time.ZoneId effectiveResultZone = ExtDbBridge.getEffectiveResultZoneId(dsName);
 
 		StringBuilder sql = new StringBuilder("SELECT ");
 		for (int i = 0; i < cleanColumns.size(); i++) {
@@ -94,11 +95,11 @@ public class AssertExtByExcel {
 				Map<String, Object> rawRow = new LinkedHashMap<>();
 				for (int i = 1; i <= meta.getColumnCount(); i++) {
 					String colName = cleanColumns.get(i - 1);
-					rawRow.put(colName, rs.getObject(i));
+					rawRow.put(colName, readExtColumnValue(rs, i, meta));
 				}
 
-				// Convert row objects to normalized Map
-				Map<String, String> normalizedMap = convertExtRowToNormalizedMap(rawRow);
+				// Convert row objects to normalized Map using effectiveResultZone
+				Map<String, String> normalizedMap = convertExtRowToNormalizedMap(rawRow, effectiveResultZone);
 
 				// Extract RowKey from actual DB row Map
 				String rowKey = extractActualRowKey(rawHeaders, normalizedMap, rowIndex++);
@@ -110,9 +111,40 @@ public class AssertExtByExcel {
 	}
 
 	/**
+	 * Type-specific reading equivalent to TwoWaySqlExecutor.readColumnValue
+	 */
+	private static Object readExtColumnValue(ResultSet rset, int i, ResultSetMetaData rmd)
+			throws java.sql.SQLException {
+		int type = rmd.getColumnType(i);
+		String typeName = rmd.getColumnTypeName(i);
+
+		if (type == -101 /* OracleTypes.TIMESTAMPTZ */
+				|| type == java.sql.Types.TIMESTAMP_WITH_TIMEZONE
+				|| "timestamptz".equalsIgnoreCase(typeName)) {
+			return rset.getObject(i, java.time.OffsetDateTime.class);
+		}
+
+		if (type == -102 /* OracleTypes.TIMESTAMPLTZ */) {
+			java.sql.Timestamp ts = rset.getTimestamp(i);
+			return ts == null ? null : ts.toInstant();
+		}
+
+		if (type == java.sql.Types.TIMESTAMP) {
+			return rset.getObject(i, java.time.LocalDateTime.class);
+		}
+
+		if (type == java.sql.Types.DATE) {
+			return rset.getObject(i, java.time.LocalDate.class);
+		}
+
+		return rset.getObject(i);
+	}
+
+	/**
 	 * Converts raw JDBC object map into a normalized string map using DataSetAssertor rules.
 	 */
-	private static Map<String, String> convertExtRowToNormalizedMap(Map<String, Object> rawRow) {
+	private static Map<String, String> convertExtRowToNormalizedMap(
+			Map<String, Object> rawRow, java.time.ZoneId effectiveResultZone) {
 		Map<String, String> map = new LinkedHashMap<>();
 
 		for (Map.Entry<String, Object> entry : rawRow.entrySet()) {
@@ -121,9 +153,17 @@ public class AssertExtByExcel {
 
 			String strVal = "";
 			if (val != null) {
-				if (val instanceof java.sql.Timestamp || val instanceof java.sql.Date
+				if (val instanceof java.time.Instant) {
+					strVal = val.toString();
+				} else if (val instanceof java.time.OffsetDateTime) {
+					strVal = ((java.time.OffsetDateTime) val).toInstant().toString();
+				} else if (val instanceof java.time.LocalDateTime) {
+					// Instantiate using the effective time zone determined by EXDS_WO_RSLT_TZ_ADJST
+					strVal = ((java.time.LocalDateTime) val).atZone(effectiveResultZone).toInstant().toString();
+				} else if (val instanceof java.time.LocalDate) {
+					strVal = ((java.time.LocalDate) val).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString();
+				} else if (val instanceof java.sql.Timestamp || val instanceof java.sql.Date
 						|| val instanceof java.util.Date) {
-					// Format SQL date/timestamp to UTC ISO-8601 Instant string
 					long millis = ((java.util.Date) val).getTime();
 					strVal = java.time.Instant.ofEpochMilli(millis).toString();
 				} else {
@@ -179,7 +219,7 @@ public class AssertExtByExcel {
 
 		return "ROW_" + fallbackIndex;
 	}
-		
+
 	public static boolean isKeyColumn(String rawHeader) {
 		if (rawHeader == null)
 			return false;

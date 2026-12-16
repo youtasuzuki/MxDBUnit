@@ -50,7 +50,7 @@ public class CursorLoopOnTwoWaySql extends UserAction<java.lang.Long>
 	{
 		// BEGIN USER CODE
 		TwoWaySqlExecutor twoWaySqlExecutor = new TwoWaySqlExecutor();
-		int count = twoWaySqlExecutor.selectByTwoWaySql(getContext(), TwoWaySqlFileName, SqlParameter, ResultEntityType, null, CallBackMicroflow, 0, false);
+		int count = twoWaySqlExecutor.selectByTwoWaySql(getContext(), TwoWaySqlFileName, SqlParameter, ResultEntityType, null, CallBackMicroflow, 0, false, false);
         return (long)count;
 		// END USER CODE
 	}

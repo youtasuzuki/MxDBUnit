@@ -1,5 +1,6 @@
 package twowaysql.integration;
 
+import java.lang.ref.Cleaner;
 import java.sql.Array;
 import java.sql.Blob;
 import java.sql.CallableStatement;
@@ -25,10 +26,39 @@ import com.mendix.logging.ILogNode;
 
 public class ExtConnectionWrapper implements Connection {
 	public static final ILogNode logger = Core.getLogger("TwoWaySql");
+	private static final Cleaner cleaner = Cleaner.create();
+
+	private static class State implements Runnable {
+		private Connection connection;
+		private final boolean wasAutoCommit;
+
+		State(Connection connection, boolean wasAutoCommit) {
+			this.connection = connection;
+			this.wasAutoCommit = wasAutoCommit;
+		}
+
+		@Override
+		public void run() {
+			if (connection != null) {
+				try {
+					connection.rollback(); // Rollback any uncommitted changes
+					connection.setAutoCommit(wasAutoCommit); // Restore the original auto-commit state
+					connection.close();
+					connection = null;
+					logger.warn(
+							"ExtConnectionWrapper cleaned up without being closed. Connection was rolled back and closed.");
+				} catch (SQLException e) {
+					// Log the exception or handle it as needed
+				}
+			}
+		}
+	}
 
 	private Connection connection;
 	private boolean wasAutoCommit;
 	private boolean testMode = false;
+	private final State state;
+	private final Cleaner.Cleanable cleanable;
 
 	public void setTestMode(boolean testMode) {
 		this.testMode = testMode;
@@ -42,6 +72,9 @@ public class ExtConnectionWrapper implements Connection {
 		} catch (SQLException e) {
 			throw new RuntimeException("Failed to get or set auto-commit status", e);
 		}
+		// State を生成して Cleaner に登録
+		this.state = new State(this.connection, this.wasAutoCommit);
+		this.cleanable = cleaner.register(this, this.state);
 	}
 
 	public void closeConnection() throws SQLException {
@@ -49,24 +82,14 @@ public class ExtConnectionWrapper implements Connection {
 			logger.debug("[TwoWaySql] Suppressed closeConnection for test isolation.");
 			return;
 		}
-		connection.setAutoCommit(wasAutoCommit); // Restore the original auto-commit state		
-		connection.close();
-		connection = null;
-	}
-
-	protected void finalize() {
-		// Ensure the connection is closed when the wrapper is garbage collected
 		if (connection != null) {
-			try {
-				connection.rollback(); // Rollback any uncommitted changes
-				connection.setAutoCommit(wasAutoCommit); // Restore the original auto-commit state		
-				connection.close();
-				connection = null;
-				logger.warn("ExtConnectionWrapper finalized without being closed. Connection rolled back and closed.");
-			} catch (SQLException e) {
-				// Log the exception or handle it as needed
-			}
+			connection.setAutoCommit(wasAutoCommit); // Restore the original auto-commit state
+			connection.close();
+			connection = null;
 		}
+		// 正常クローズ済みであることを State に伝え、Cleaner の監視を解除
+		state.connection = null;
+		cleanable.clean();
 	}
 
 	public <T> T unwrap(Class<T> iface) throws SQLException {

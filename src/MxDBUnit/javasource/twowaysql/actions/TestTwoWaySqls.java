@@ -23,17 +23,15 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Stack;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.mendix.core.Core;
 import com.mendix.systemwideinterfaces.core.IContext;
 import com.mendix.systemwideinterfaces.core.IMendixObject;
-import com.mendix.systemwideinterfaces.core.IMendixObjectMember;
 import com.mendix.systemwideinterfaces.core.UserAction;
+import twowaysql.implementation.SqlEntityValidator;
 import twowaysql.implementation.TwoWaySqlExecutor;
 import twowaysql.integration.ExtDataSourceBinder;
 import twowaysql.integration.ExtDataSourceWrapper;
@@ -130,28 +128,39 @@ public class TestTwoWaySqls extends UserAction<java.util.List<IMendixObject>>
 							Matcher m1 = p1.matcher(result.getSqlStatement(getContext()));
 							if (m1.find()) {
 								result.setReturnEntityType(m1.group(1));
-								if (rset.next()) {
-									IMendixObject obj = Core.instantiate(getContext(), result.getReturnEntityType());
-									Map<String, ? extends IMendixObjectMember<?>> momMap = obj.getMembers(getContext());
-									Map<String, String> resultEntityMemberNames = new HashMap<String, String>();
-									for (String key : momMap.keySet()) {
-										resultEntityMemberNames.put(key.toLowerCase(), key);
-									}
-									ResultSetMetaData rmd = rset.getMetaData();
-									int colCount = rmd.getColumnCount();
-									for (int colIdx = 1; colIdx <= colCount; colIdx++) {
-										String colName = rmd.getColumnLabel(colIdx);
-										String entityMemberName = resultEntityMemberNames.get(colName.toLowerCase());
-										if (entityMemberName != null) {
-											obj.setValue(getContext(), entityMemberName, rset.getObject(colIdx));
-										} else {
-											throw new RuntimeException("Column '" + colName + "' doesn't exist in "
-													+ result.getReturnEntityType());
-										}
-									}
-									result.setTestStatus("00.Success");
+//								if (rset.next()) {
+//									IMendixObject obj = Core.instantiate(getContext(), result.getReturnEntityType());
+//									Map<String, ? extends IMendixObjectMember<?>> momMap = obj.getMembers(getContext());
+//									Map<String, String> resultEntityMemberNames = new HashMap<String, String>();
+//									for (String key : momMap.keySet()) {
+//										resultEntityMemberNames.put(key.toLowerCase(), key);
+//									}
+//									ResultSetMetaData rmd = rset.getMetaData();
+//									int colCount = rmd.getColumnCount();
+//									for (int colIdx = 1; colIdx <= colCount; colIdx++) {
+//										String colName = rmd.getColumnLabel(colIdx);
+//										String entityMemberName = resultEntityMemberNames.get(colName.toLowerCase());
+//										if (entityMemberName != null) {
+//											obj.setValue(getContext(), entityMemberName, rset.getObject(colIdx));
+//										} else {
+//											throw new RuntimeException("Column '" + colName + "' doesn't exist in "
+//													+ result.getReturnEntityType());
+//										}
+//									}
+//									result.setTestStatus("00.Success");
+//								} else {
+//									result.setTestStatus("01.Success (but no records were selected.)");
+//								}
+								ResultSetMetaData rmd = rset.getMetaData();
+								String validationResult = SqlEntityValidator.validateSqlResultAndEntity(rmd, result.getReturnEntityType());
+								if (validationResult.contains(SqlEntityValidator.LABEL_ERROR)) {
+									result.setTestStatus("09.Failure (Entity validation failed.)");
+									result.setValidationResult(validationResult);
+								} else if (validationResult.contains(SqlEntityValidator.LABEL_WARNING)) {
+									result.setTestStatus("01.Success (but entity validation has warnings.)");
+									result.setValidationResult(validationResult);
 								} else {
-									result.setTestStatus("01.Success (but no records were selected.)");
+									result.setTestStatus("00.Success");
 								}
 							} else {
 								result.setTestStatus("02.Success (but there is no return entity type specified.)");

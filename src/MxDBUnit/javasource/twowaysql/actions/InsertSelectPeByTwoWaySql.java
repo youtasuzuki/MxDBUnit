@@ -55,8 +55,10 @@ public class InsertSelectPeByTwoWaySql extends UserAction<java.lang.Long>
 	{
 		// BEGIN USER CODE
 		TwoWaySqlExecutor twoWaySqlExecutor = new TwoWaySqlExecutor();
-		int insertedCount = twoWaySqlExecutor.selectByTwoWaySql(getContext(), TwoWaySqlFileName, Parameter, InsertEntityType, new ArrayList<IMendixObject>(), beforeBachCommitCallBackMicroflow, BatchCommitSize.intValue(), false);
-        return (long)insertedCount;
+		int insertedCount = twoWaySqlExecutor.selectByTwoWaySql(getContext(), TwoWaySqlFileName, Parameter,
+				InsertEntityType, new ArrayList<IMendixObject>(), beforeBachCommitCallBackMicroflow,
+				BatchCommitSize.intValue(), false, false);
+		return (long) insertedCount;
 		// END USER CODE
 	}
 
