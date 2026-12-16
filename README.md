@@ -15,6 +15,7 @@ By converting entity data into text and comparing it using java-diff-utils, the 
 ### External Database Testing (v1.1.0 or later):
 Testing is supported for external databases in addition to internal databases.
 For applications using TwoWaySQL (v2.7.0 or later), you can insert test data into an external database and compare the results against expected outcomes using the same procedures as for internal database testing.
+Furthermore, regarding transactions, MxDBUnit utilizes the transaction functionality of Two-Way SQL to automatically perform a rollback for each test case.
 # Rules for Test Data Excel Files
 ### Basic Rules:
 - MxDBUnit treats sheets with names starting with "#" as documentation and ignores them.  
