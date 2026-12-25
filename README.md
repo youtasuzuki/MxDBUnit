@@ -47,7 +47,7 @@ That said, it is also possible to check for differences in Excel using tools lik
 
 # Dependencies
 ### CommunityCommons Module
-### UnitTesting Module
+### UnitTesting Module (This dependency has been removed in v1.11.0.)
 ### TwoWaySQL Module v2.7.0 or later  (Only when testing an external database) 
 ### poi-ooxml
 ### java-diff-utils (This dependency has been removed in v1.8.0.)
