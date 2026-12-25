@@ -22,6 +22,7 @@ import mxdbunit.implementation.AssertMendixByExcel;
 import mxdbunit.implementation.ExcelDataLoader;
 import mxdbunit.implementation.IdentityResolver;
 import mxdbunit.implementation.OPCPackageCache;
+import mxdbunit.implementation.ReportStepHelper;
 import mxdbunit.implementation.XssfExcelReader;
 import mxdbunit.implementation.XssfExcelRowProcessor;
 
@@ -58,11 +59,8 @@ public class AssertListByExcel extends UserAction<java.lang.Boolean>
 	{
 		// BEGIN USER CODE
 		String message = reportMessage == null ? "Assert list by Excel file: " + excelFilePath + " / subCaseId: " + subCaseId + " / expectedSheetName:" + expectedSheetName : reportMessage;
-		try {
-			new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
-		} catch (Exception e) {
-			// Ignore any exception from reporting
-		}
+		ReportStepHelper.report(getContext(), message);
+
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException(

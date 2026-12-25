@@ -13,6 +13,7 @@ import com.mendix.systemwideinterfaces.core.IContext;
 import com.mendix.systemwideinterfaces.core.UserAction;
 import mxdbunit.implementation.ExcelDataLoader;
 import mxdbunit.implementation.IdentityResolver;
+import mxdbunit.implementation.ReportStepHelper;
 import mxdbunit.implementation.TimeZoneResolver;
 
 /**
@@ -46,11 +47,8 @@ public class LoadAllFromExcel extends UserAction<java.lang.Long>
 	{
 		// BEGIN USER CODE
 		String message = reportMessage == null ? "Loading all data from Excel file: " + excelFilePath + " / subCaseId: " + subCaseId : reportMessage;
-		try {
-			new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
-		} catch (Exception e) {
-			// Ignore any exception from reporting
-		}
+		ReportStepHelper.report(getContext(), message);
+
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			identityResolver = new IdentityResolver();

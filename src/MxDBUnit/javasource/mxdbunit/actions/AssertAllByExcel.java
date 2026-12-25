@@ -12,6 +12,7 @@ package mxdbunit.actions;
 import com.mendix.systemwideinterfaces.core.IContext;
 import com.mendix.systemwideinterfaces.core.UserAction;
 import mxdbunit.implementation.IdentityResolver;
+import mxdbunit.implementation.ReportStepHelper;
 
 /**
  * Perform a batch assertion for entities that have a corresponding "expected results" sheet -- that's name starts with "="-- in the Excel file.
@@ -43,11 +44,8 @@ public class AssertAllByExcel extends UserAction<java.lang.Boolean>
 	{
 		// BEGIN USER CODE
 		String message = reportMessage == null ? "Assert all by Excel file: " + excelFilePath + " / subCaseId: " + subCaseId : reportMessage;
-		try {
-			new unittesting.actions.ReportStepJava(getContext(), message).executeAction();
-		} catch (Exception e) {
-			// Ignore any exception from reporting
-		}
+		ReportStepHelper.report(getContext(), message);
+
 		IdentityResolver identityResolver = (IdentityResolver) getContext().getData().get("IdentityResolver");
 		if (identityResolver == null) {
 			throw new com.mendix.systemwideinterfaces.MendixRuntimeException("IdentityResolver not found in context. Please run SettupByExcel first.");
